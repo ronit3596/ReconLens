@@ -1,0 +1,7 @@
+output/
+venv/
+.env
+*.log
+*.json
+*.tmp
+__pycache__/

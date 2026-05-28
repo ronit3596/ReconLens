@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>recon // dashboard</title>
+<style>
+  /* ============================================================
+     RECON DASHBOARD — self-contained, no dependencies
+     Aesthetic: terminal / cyber-recon, dark, monospace
+     ============================================================ */
+
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Major+Mono+Display&display=swap');
+
+  :root {
+    --bg:        #0a0e12;
+    --bg-panel:  #11171d;
+    --bg-raise:  #161e26;
+    --bg-hover:  #1c2731;
+    --line:      #232f3a;
+    --line-soft: #1a242d;
+    --text:      #c8d4dc;
+    --text-dim:  #6b7c89;
+    --text-mute: #45525d;
+    --green:     #4ade80;
+    --green-dim: #2c8049;
+    --cyan:      #38bdf8;
+    --amber:     #fbbf24;
+    --red:       #f87171;
+    --magenta:   #c084fc;
+    --orange:    #fb923c;
+    --glow-green: rgba(74,222,128,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* subtle scanline texture */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 2px,
+      rgba(255,255,255,0.008) 3px,
+      rgba(255,255,255,0.008) 3px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  ::selection { background: var(--green-dim); color: #fff; }
+
+  /* scrollbars */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 0; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-mute); }
+
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ===================== HEADER ===================== */
+  header {
+    border-bottom: 1px solid var(--line);
+    padding: 28px 0 22px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .logo {
+    font-family: 'Major Mono Display', monospace;
+    font-size: 30px;
+    color: var(--green);
+    letter-spacing: 1px;
+    text-shadow: 0 0 18px var(--glow-green);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo .blink {
+    width: 11px; height: 20px;
+    background: var(--green);
+    box-shadow: 0 0 12px var(--green);
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tagline {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 8px;
+    letter-spacing: 0.5px;
+  }
+  .tagline .accent { color: var(--cyan); }
+
+  .target-bar {
+    margin-top: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .target-chip {
+    background: var(--bg-raise);
+    border: 1px solid var(--line);
+    padding: 8px 16px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .target-chip .lbl { color: var(--text-mute); }
+  .target-chip .val { color: var(--green); font-weight: 700; }
+  .target-chip .runtime { color: var(--amber); }
+
+  /* ===================== LOADER / DROP ZONE ===================== */
+  #dropzone {
+    border: 1px dashed var(--line);
+    background: var(--bg-panel);
+    padding: 60px 40px;
+    text-align: center;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  #dropzone.drag {
+    border-color: var(--green);
+    background: var(--bg-raise);
+    box-shadow: inset 0 0 60px var(--glow-green);
+  }
+  #dropzone h2 {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+  #dropzone p { color: var(--text-dim); font-size: 12px; margin-bottom: 6px; }
+  #dropzone .hint { color: var(--text-mute); font-size: 11px; margin-top: 18px; }
+  #dropzone .pick-btn {
+    display: inline-block;
+    margin-top: 22px;
+    background: var(--green-dim);
+    color: #fff;
+    border: 1px solid var(--green);
+    padding: 10px 24px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+  }
+  #dropzone .pick-btn:hover { background: var(--green); color: var(--bg); }
+  .prompt-char { color: var(--green); }
+
+  /* ===================== STAT CARDS ===================== */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    margin-bottom: 28px;
+  }
+  .stat {
+    background: var(--bg-panel);
+    padding: 18px 18px 16px;
+    position: relative;
+    transition: background 0.15s;
+  }
+  .stat:hover { background: var(--bg-raise); }
+  .stat .num {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+  .stat .lbl {
+    font-size: 10px;
+    color: var(--text-mute);
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+  }
+  .stat.c-green  .num { color: var(--green); }
+  .stat.c-cyan   .num { color: var(--cyan); }
+  .stat.c-amber  .num { color: var(--amber); }
+  .stat.c-red    .num { color: var(--red); }
+  .stat.c-magenta .num { color: var(--magenta); }
+  .stat.c-orange .num { color: var(--orange); }
+  .stat::after {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 2px;
+    background: currentColor;
+    opacity: 0.4;
+  }
+  .stat.c-green::after  { color: var(--green); }
+  .stat.c-cyan::after   { color: var(--cyan); }
+  .stat.c-amber::after  { color: var(--amber); }
+  .stat.c-red::after    { color: var(--red); }
+  .stat.c-magenta::after { color: var(--magenta); }
+  .stat.c-orange::after { color: var(--orange); }
+
+  /* ===================== TABS ===================== */
+  .tabs {
+    display: flex;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-bottom: none;
+    flex-wrap: wrap;
+  }
+  .tab {
+    background: var(--bg-panel);
+    color: var(--text-dim);
+    border: none;
+    padding: 12px 20px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+    flex: 1;
+    min-width: 110px;
+    white-space: nowrap;
+  }
+  .tab:hover { background: var(--bg-hover); color: var(--text); }
+  .tab.active {
+    background: var(--bg-raise);
+    color: var(--green);
+    box-shadow: inset 0 -2px 0 var(--green);
+  }
+  .tab .count {
+    color: var(--text-mute);
+    font-weight: 700;
+    margin-left: 6px;
+  }
+  .tab.active .count { color: var(--green); }
+
+  /* ===================== PANEL ===================== */
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    min-height: 400px;
+  }
+  .panel-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .panel-head .title {
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .panel-head .title .hash { color: var(--green); }
+  .search {
+    flex: 1;
+    min-width: 200px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    padding: 7px 12px;
+    font-family: inherit;
+    font-size: 12px;
+  }
+  .search:focus { outline: none; border-color: var(--green-dim); }
+  .search::placeholder { color: var(--text-mute); }
+  .row-count {
+    color: var(--text-mute);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .tabview { display: none; }
+  .tabview.active { display: block; }
+
+  /* ===================== TABLE / LIST ===================== */
+  .list {
+    max-height: 600px;
+    overflow-y: auto;
+  }
+  .list-item {
+    padding: 9px 18px;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    transition: background 0.1s;
+  }
+  .list-item:hover { background: var(--bg-raise); }
+  .list-item:last-child { border-bottom: none; }
+  .list-item .idx {
+    color: var(--text-mute);
+    font-size: 10px;
+    min-width: 40px;
+    text-align: right;
+    user-select: none;
+  }
+  .list-item .main {
+    color: var(--text);
+    word-break: break-all;
+    flex: 1;
+  }
+  .list-item .main a { color: var(--cyan); text-decoration: none; }
+  .list-item .main a:hover { text-decoration: underline; }
+  .list-item .meta {
+    color: var(--text-dim);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  /* status code pills */
+  .pill {
+    display: inline-block;
+    padding: 1px 7px;
+    font-size: 10px;
+    font-weight: 700;
+    border: 1px solid;
+    white-space: nowrap;
+  }
+  .pill.s2 { color: var(--green); border-color: var(--green-dim); }
+  .pill.s3 { color: var(--cyan); border-color: #1e6a8f; }
+  .pill.s4 { color: var(--amber); border-color: #8f6a1e; }
+  .pill.s5 { color: var(--red); border-color: #8f2929; }
+  .pill.sev-critical { color: #fff; background: var(--red); border-color: var(--red); }
+  .pill.sev-high { color: var(--red); border-color: var(--red); }
+  .pill.sev-medium { color: var(--amber); border-color: var(--amber); }
+  .pill.sev-low { color: var(--cyan); border-color: var(--cyan); }
+  .pill.sev-info { color: var(--text-dim); border-color: var(--text-mute); }
+  .pill.tag { color: var(--magenta); border-color: #6b3f8f; }
+  .pill.cloud-s3    { color: var(--orange); border-color: #8f4a1e; }
+  .pill.cloud-gcs   { color: var(--cyan);   border-color: #1e6a8f; }
+  .pill.cloud-azure { color: #60a5fa;       border-color: #1e3f8f; }
+  .pill.cloud-open  { color: var(--red);    border-color: #8f2929; background: rgba(248,113,113,0.08); }
+  .pill.cloud-priv  { color: var(--text-mute); border-color: var(--line); }
+
+  .tech {
+    color: var(--text-mute);
+    font-size: 10px;
+  }
+  .tech b { color: var(--orange); font-weight: 500; }
+
+  .empty {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text-mute);
+    font-size: 12px;
+  }
+  .empty .big { font-size: 32px; margin-bottom: 12px; opacity: 0.4; }
+
+  /* ===================== SUMMARIZE / TRIAGE PANEL ===================== */
+  .triage-wrap {
+    margin-top: 28px;
+    border: 1px solid var(--line);
+    background: var(--bg-panel);
+  }
+  .triage-head {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .triage-head .t-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--magenta);
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .triage-head .t-title::before {
+    content: "▸";
+    color: var(--magenta);
+  }
+  .summarize-btn {
+    background: linear-gradient(180deg, #2a1d3d, #1d1530);
+    color: var(--magenta);
+    border: 1px solid #6b3f8f;
+    padding: 10px 22px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.6px;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+  .summarize-btn:hover {
+    background: var(--magenta);
+    color: var(--bg);
+    box-shadow: 0 0 20px rgba(192,132,252,0.3);
+  }
+  .summarize-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .triage-body {
+    padding: 0;
+    max-height: 700px;
+    overflow-y: auto;
+  }
+  .triage-empty {
+    padding: 50px 30px;
+    text-align: center;
+    color: var(--text-mute);
+  }
+  .triage-empty .big { font-size: 28px; opacity: 0.4; margin-bottom: 14px; }
+  .triage-empty code {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 2px 8px;
+    color: var(--green);
+    font-size: 11px;
+  }
+
+  /* rendered markdown */
+  .md { padding: 24px 30px; }
+  .md h1 {
+    font-size: 19px;
+    color: var(--magenta);
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 10px;
+    margin: 28px 0 16px;
+    letter-spacing: 0.5px;
+  }
+  .md h1:first-child { margin-top: 0; }
+  .md h2 {
+    font-size: 15px;
+    color: var(--cyan);
+    margin: 24px 0 12px;
+    letter-spacing: 0.3px;
+  }
+  .md h3 {
+    font-size: 13px;
+    color: var(--green);
+    margin: 18px 0 8px;
+  }
+  .md p { margin: 10px 0; color: var(--text); }
+  .md ul, .md ol { margin: 10px 0 10px 24px; }
+  .md li { margin: 5px 0; color: var(--text); }
+  .md code {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 1px 6px;
+    color: var(--amber);
+    font-size: 11px;
+  }
+  .md pre {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .md pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--text);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .md strong { color: #fff; font-weight: 700; }
+  .md em { color: var(--text-dim); }
+  .md a { color: var(--cyan); }
+  .md blockquote {
+    border-left: 2px solid var(--magenta);
+    padding-left: 14px;
+    margin: 12px 0;
+    color: var(--text-dim);
+  }
+  .md hr {
+    border: none;
+    border-top: 1px solid var(--line);
+    margin: 20px 0;
+  }
+  .md table {
+    border-collapse: collapse;
+    margin: 14px 0;
+    width: 100%;
+    font-size: 11px;
+  }
+  .md th, .md td {
+    border: 1px solid var(--line);
+    padding: 6px 10px;
+    text-align: left;
+  }
+  .md th { background: var(--bg-raise); color: var(--cyan); }
+
+  /* footer */
+  footer {
+    margin-top: 50px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    color: var(--text-mute);
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .hidden { display: none !important; }
+
+  /* staggered fade-in */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .fade { animation: fadeUp 0.3s ease both; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <span class="blink"></span>
+      recon::dashboard
+    </div>
+    <div class="tagline">
+      offline recon output viewer <span class="accent">//</span> pipeline v6.2 <span class="accent">//</span> single-file, no backend
+    </div>
+    <div class="target-bar hidden" id="targetBar">
+      <div class="target-chip">
+        <span class="lbl">target:</span>
+        <span class="val" id="tgtName">—</span>
+      </div>
+      <div class="target-chip">
+        <span class="lbl">files loaded:</span>
+        <span class="val" id="tgtFiles">0</span>
+      </div>
+      <div class="target-chip">
+        <span class="lbl">loaded at:</span>
+        <span class="runtime" id="tgtTime">—</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ DROP ZONE ============ -->
+  <div id="dropzone">
+    <h2><span class="prompt-char">$</span> load recon output</h2>
+    <p>drag the <strong>output/&lt;target&gt;/</strong> folder here</p>
+    <p>or drop the individual <strong>.txt</strong> files from a scan</p>
+    <input type="file" id="fileInput" multiple webkitdirectory directory class="hidden">
+    <input type="file" id="fileInputFlat" multiple class="hidden">
+    <button class="pick-btn" id="pickFolder">select folder</button>
+    <button class="pick-btn" id="pickFiles" style="margin-left:10px;">select files</button>
+    <p class="hint">
+      everything is parsed locally in your browser — nothing is uploaded anywhere.<br>
+      expects files from recon.sh: all_subs.txt, live_hosts.txt, all_urls.txt,
+      ffuf_findings.txt, js_*.txt, nuclei_findings.txt, triage_report.md
+    </p>
+  </div>
+
+  <!-- ============ DASHBOARD (hidden until load) ============ -->
+  <div id="dashboard" class="hidden">
+
+    <div class="stats" id="statCards"></div>
+
+    <div class="tabs" id="tabBar"></div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="title"><span class="hash">#</span> <span id="panelTitle">subdomains</span></span>
+        <input type="text" class="search" id="searchBox" placeholder="filter rows... (regex supported)">
+        <span class="row-count" id="rowCount">0 rows</span>
+      </div>
+      <div id="tabViews"></div>
+    </div>
+
+    <!-- ============ TRIAGE / SUMMARIZE ============ -->
+    <div class="triage-wrap">
+      <div class="triage-head">
+        <span class="t-title">ai triage // summarize</span>
+        <button class="summarize-btn" id="summarizeBtn">▸ render triage report</button>
+      </div>
+      <div class="triage-body" id="triageBody">
+        <div class="triage-empty" id="triageEmpty">
+          <div class="big">⌬</div>
+          <p>no triage report rendered yet.</p>
+          <p style="margin-top:10px;color:var(--text-dim)">
+            run the triage skill in Claude Code with
+            <code>triage example.com and save the report</code><br>
+            then make sure <code>triage_report.md</code> is in the loaded folder, and hit the button above.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>recon::dashboard — generated view, read-only</span>
+      <span id="footStamp">—</span>
+    </footer>
+  </div>
+
+</div>
+
+<script>
+/* ================================================================
+   RECON DASHBOARD LOGIC
+   - all parsing client-side
+   - no network calls, no dependencies
+   ================================================================ */
+
+const STATE = {
+  target: null,
+  files: {},          // filename -> raw text content
+  tabs: [],           // tab definitions
+  activeTab: null,
+};
+
+/* ---------- file ingestion ---------- */
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileInputFlat = document.getElementById('fileInputFlat');
+
+document.getElementById('pickFolder').addEventListener('click', e => {
+  e.stopPropagation(); fileInput.click();
+});
+document.getElementById('pickFiles').addEventListener('click', e => {
+  e.stopPropagation(); fileInputFlat.click();
+});
+dropzone.addEventListener('click', () => fileInput.click());
+
+['dragenter','dragover'].forEach(ev =>
+  dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev =>
+  dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  const items = e.dataTransfer.items;
+  const files = [];
+  let pending = 0;
+
+  function walk(entry, path) {
+    if (entry.isFile) {
+      pending++;
+      entry.file(f => {
+        files.push(f);
+        if (--pending === 0) ingest(files);
+      });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      reader.readEntries(entries => {
+        entries.forEach(en => walk(en, path + entry.name + '/'));
+      });
+    }
+  }
+
+  let usedEntries = false;
+  for (const it of items) {
+    const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+    if (entry) { usedEntries = true; walk(entry, ''); }
+  }
+  if (!usedEntries) {
+    ingest([...e.dataTransfer.files]);
+  }
+});
+
+fileInput.addEventListener('change', e => ingest([...e.target.files]));
+fileInputFlat.addEventListener('change', e => ingest([...e.target.files]));
+
+function ingest(fileList) {
+  if (!fileList.length) return;
+  const readers = [];
+
+  // Derive target name from folder path.
+  // The target folder is the TOP-LEVEL dir of the dropped tree, not the
+  // parent of whatever file we happen to see first. recon.sh creates
+  // sub-folders (ffuf_raw/, js_analysis/) so we must skip those and take
+  // the shallowest meaningful path segment instead.
+  const IGNORE_DIRS = new Set(['ffuf_raw', 'js_analysis', 'output']);
+  let target = null;
+  let bestDepth = Infinity;
+
+  for (const f of fileList) {
+    const rel = f.webkitRelativePath || f.name;
+    const parts = rel.split('/').filter(Boolean);
+    if (parts.length < 2) continue;            // a flat file, no folder info
+    // candidate target = first path segment that isn't a known subfolder
+    // and isn't the literal "output" wrapper
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      if (IGNORE_DIRS.has(seg)) continue;
+      // prefer the shallowest such segment across all files
+      if (i < bestDepth) {
+        bestDepth = i;
+        target = seg;
+      }
+      break; // only consider the first non-ignored segment per file
+    }
+  }
+  STATE.target = target || 'scan';
+
+  fileList.forEach(f => {
+    const name = f.name;
+    const rel = f.webkitRelativePath || f.name;
+    // Skip files that live inside the recon sub-folders — they're raw
+    // intermediate output (per-host ffuf JSON, downloaded JS files) that
+    // no tab consumes. Counting them just inflates "files loaded".
+    if (/(^|\/)(ffuf_raw|js_analysis)\//.test(rel)) return;
+    // only ingest text-like files we care about
+    if (!/\.(txt|md|json)$/i.test(name)) return;
+    readers.push(new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => { STATE.files[name] = r.result; res(); };
+      r.onerror = () => res();
+      r.readAsText(f);
+    }));
+  });
+
+  Promise.all(readers).then(() => {
+    if (Object.keys(STATE.files).length === 0) {
+      alert('No recognized .txt / .md files found in that selection.');
+      return;
+    }
+    buildDashboard();
+  });
+}
+
+/* ---------- helpers ---------- */
+function lines(name) {
+  const raw = STATE.files[name];
+  if (!raw) return [];
+  return raw.split('\n').map(l => l.trim()).filter(Boolean);
+}
+function has(name) { return !!STATE.files[name] && lines(name).length > 0; }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------- build dashboard ---------- */
+function buildDashboard() {
+  dropzone.classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('targetBar').classList.remove('hidden');
+
+  document.getElementById('tgtName').textContent = STATE.target;
+  document.getElementById('tgtFiles').textContent = Object.keys(STATE.files).length;
+  const now = new Date();
+  document.getElementById('tgtTime').textContent = now.toLocaleTimeString();
+  document.getElementById('footStamp').textContent = now.toLocaleString();
+
+  buildStats();
+  buildTabs();
+  wireSearch();
+  wireSummarize();
+}
+
+/* ---------- stat cards ---------- */
+function buildStats() {
+  // live hosts: count lines in live_hosts.txt
+  const liveHosts = lines('live_hosts.txt');
+  // js secrets
+  const jsSecrets = lines('js_secrets.txt');
+  // nuclei
+  const nuclei = lines('nuclei_findings.txt');
+  // ffuf
+  const ffuf = lines('ffuf_findings.txt');
+
+  const cards = [
+    { num: lines('all_subs.txt').length,        lbl: 'subdomains',     cls: 'c-cyan' },
+    { num: lines('resolved_subs.txt').length,   lbl: 'resolved',       cls: 'c-cyan' },
+    { num: liveHosts.length,                    lbl: 'live hosts',     cls: 'c-green' },
+    { num: lines('altport_hosts.txt').length,   lbl: 'alt-port svcs',  cls: 'c-orange' },
+    { num: lines('all_urls.txt').length,        lbl: 'url patterns',   cls: 'c-cyan' },
+    { num: ffuf.length,                         lbl: 'ffuf hits',      cls: 'c-amber' },
+    { num: lines('js_endpoints.txt').length,    lbl: 'js endpoints',   cls: 'c-cyan' },
+    { num: jsSecrets.length,                    lbl: 'js secrets',     cls: 'c-red' },
+    { num: lines('js_interesting_files.txt').length, lbl: 'js tagged', cls: 'c-magenta' },
+    { num: nuclei.length,                       lbl: 'nuclei',         cls: nuclei.length ? 'c-red' : 'c-green' },
+    { num: lines('cloud_assets.txt').length,     lbl: 'cloud open',     cls: lines('cloud_assets.txt').length ? 'c-red' : 'c-green' },
+    { num: lines('takeover_candidates.txt').length, lbl: 'takeovers',   cls: lines('takeover_candidates.txt').length ? 'c-red' : 'c-green' },
+  ];
+
+  const el = document.getElementById('statCards');
+  el.innerHTML = cards.map((c, i) => `
+    <div class="stat ${c.cls} fade" style="animation-delay:${i*0.03}s">
+      <div class="num">${c.num}</div>
+      <div class="lbl">${c.lbl}</div>
+    </div>
+  `).join('');
+}
+
+/* ---------- tabs ---------- */
+function buildTabs() {
+  // each tab: id, label, file(s), renderer
+  const defs = [
+    { id:'subs',     label:'subdomains', file:'all_subs.txt',          render:renderPlain },
+    { id:'live',     label:'live hosts', file:'live_hosts.txt',        render:renderLiveHosts },
+    { id:'altport',  label:'alt ports',  file:'altport_hosts.txt',     render:renderPlain },
+    { id:'urls',     label:'urls',       file:'all_urls.txt',          render:renderPlain },
+    { id:'ffuf',     label:'ffuf',       file:'ffuf_findings.txt',     render:renderFfuf },
+    { id:'jsep',     label:'js endpoints', file:'js_endpoints.txt',    render:renderPlain },
+    { id:'jssec',    label:'js secrets', file:'js_secrets.txt',        render:renderPlain },
+    { id:'jstag',    label:'js tagged',  file:'js_interesting_files.txt', render:renderJsTagged },
+    { id:'nuclei',   label:'nuclei',     file:'nuclei_findings.txt',   render:renderNuclei },
+    { id:'cloud',    label:'cloud assets', file:'cloud_assets.txt',    render:renderCloud },
+    { id:'takeover', label:'takeovers',  file:'takeover_candidates.txt', render:renderTakeover },
+  ];
+
+  STATE.tabs = defs.filter(d => STATE.files[d.file] !== undefined);
+
+  const tabBar = document.getElementById('tabBar');
+  const tabViews = document.getElementById('tabViews');
+  tabBar.innerHTML = '';
+  tabViews.innerHTML = '';
+
+  STATE.tabs.forEach((d, i) => {
+    const count = lines(d.file).length;
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (i === 0 ? ' active' : '');
+    btn.dataset.tab = d.id;
+    btn.innerHTML = `${d.label}<span class="count">${count}</span>`;
+    btn.addEventListener('click', () => switchTab(d.id));
+    tabBar.appendChild(btn);
+
+    const view = document.createElement('div');
+    view.className = 'tabview' + (i === 0 ? ' active' : '');
+    view.dataset.tab = d.id;
+    view.dataset.file = d.file;
+    view.innerHTML = `<div class="list" data-list="${d.id}">${d.render(d.file)}</div>`;
+    tabViews.appendChild(view);
+  });
+
+  if (STATE.tabs.length) {
+    STATE.activeTab = STATE.tabs[0].id;
+    document.getElementById('panelTitle').textContent = STATE.tabs[0].label;
+    updateRowCount();
+  }
+}
+
+function switchTab(id) {
+  STATE.activeTab = id;
+  document.querySelectorAll('.tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.tab === id));
+  document.querySelectorAll('.tabview').forEach(v =>
+    v.classList.toggle('active', v.dataset.tab === id));
+  const def = STATE.tabs.find(t => t.id === id);
+  document.getElementById('panelTitle').textContent = def ? def.label : id;
+  document.getElementById('searchBox').value = '';
+  applyFilter('');
+  updateRowCount();
+}
+
+/* ---------- renderers ---------- */
+function renderPlain(file) {
+  const ls = lines(file);
+  if (!ls.length) return emptyBlock();
+  return ls.map((l, i) => {
+    const isUrl = /^https?:\/\//i.test(l);
+    const main = isUrl
+      ? `<a href="${esc(l)}" target="_blank" rel="noopener">${esc(l)}</a>`
+      : esc(l);
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      <span class="main">${main}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderLiveHosts(file) {
+  const ls = lines(file);
+  if (!ls.length) return emptyBlock();
+  return ls.map((l, i) => {
+    // httpx format: URL [status] [title] [tech]
+    // robust parse: first token is URL, bracketed groups follow
+    const urlMatch = l.match(/^(\S+)/);
+    const url = urlMatch ? urlMatch[1] : l;
+    const brackets = [...l.matchAll(/\[([^\]]*)\]/g)].map(m => m[1]);
+    let status = '', title = '', tech = '';
+    // status is the bracket that's all digits
+    brackets.forEach(b => {
+      if (/^\d{3}$/.test(b.trim())) status = b.trim();
+      else if (!title) title = b;
+      else tech = b;
+    });
+    let statusPill = '';
+    if (status) {
+      const cls = 's' + status[0];
+      statusPill = `<span class="pill ${cls}">${status}</span>`;
+    }
+    const techHtml = tech ? `<span class="tech">⛬ <b>${esc(tech)}</b></span>` : '';
+    const titleHtml = title ? `<span class="meta">${esc(title)}</span>` : '';
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      <span class="main"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a> ${techHtml}</span>
+      ${titleHtml}
+      ${statusPill}
+    </div>`;
+  }).join('');
+}
+
+function renderFfuf(file) {
+  const ls = lines(file);
+  if (!ls.length) return emptyBlock();
+  // format from script: "STATUS LENGTHb URL"
+  return ls.map((l, i) => {
+    const m = l.match(/^(\d{3})\s+(\S+)\s+(.+)$/);
+    let status = '', size = '', url = l;
+    if (m) { status = m[1]; size = m[2]; url = m[3]; }
+    const cls = status ? 's' + status[0] : '';
+    const statusPill = status ? `<span class="pill ${cls}">${status}</span>` : '';
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      ${statusPill}
+      <span class="main"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></span>
+      <span class="meta">${esc(size)}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderJsTagged(file) {
+  const ls = lines(file);
+  if (!ls.length) return emptyBlock();
+  // format: "<hash>.js \t <url> \t score=N"
+  return ls.map((l, i) => {
+    const parts = l.split('\t');
+    const fname = parts[0] || '';
+    const url = parts[1] || '';
+    const score = (parts[2] || '').replace('score=', '');
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      <span class="pill tag">score ${esc(score)}</span>
+      <span class="main"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></span>
+      <span class="meta">${esc(fname)}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderNuclei(file) {
+  const ls = lines(file);
+  if (!ls.length) return emptyBlock();
+  // nuclei format: [template-id] [protocol] [severity] url [extra]
+  return ls.map((l, i) => {
+    const brackets = [...l.matchAll(/\[([^\]]*)\]/g)].map(m => m[1]);
+    const sevList = ['critical','high','medium','low','info','unknown'];
+    let sev = '';
+    brackets.forEach(b => { if (sevList.includes(b.toLowerCase())) sev = b.toLowerCase(); });
+    const tmpl = brackets[0] || '';
+    const urlMatch = l.match(/(https?:\/\/\S+)/);
+    const url = urlMatch ? urlMatch[1] : '';
+    const sevPill = sev ? `<span class="pill sev-${sev}">${sev}</span>` : '';
+    const tmplHtml = tmpl ? `<span class="meta">${esc(tmpl)}</span>` : '';
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      ${sevPill}
+      <span class="main">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : esc(l)}</span>
+      ${tmplHtml}
+    </div>`;
+  }).join('');
+}
+
+function renderCloud(file) {
+  const jsonRaw = STATE.files['cloud_assets.json'];
+  const txtRaw  = STATE.files[file] || '';
+
+  const jsonEntries = [];
+  const tryParseJson = (raw) => {
+    if (!raw) return;
+    raw.split('\n').forEach(l => {
+      l = l.trim();
+      if (!l || !l.startsWith('{')) return;
+      try {
+        const o = JSON.parse(l);
+        if (o && (o.name || o.bucket)) jsonEntries.push(o);
+      } catch(e) {}
+    });
+  };
+  tryParseJson(jsonRaw);
+  tryParseJson(txtRaw);
+
+  if (jsonEntries.length) {
+    return jsonEntries.map((o, i) => {
+      const b      = (typeof o.bucket === 'object' && o.bucket) ? o.bucket : o;
+      const name   = String(b.name   || o.name   || '?');
+      const region = String(b.region || o.region || '—');
+      const isOpen = b.perm_all_users_read === 1 || b.perm_all_users_write === 1
+                  || b.public === true;
+      const bucketUrl = 'https://s3.amazonaws.com/' + name;
+      const statusPill = isOpen
+        ? `<span class="pill cloud-open">OPEN</span>`
+        : `<span class="pill cloud-priv">private</span>`;
+      return `<div class="list-item" data-text="${esc((name+region).toLowerCase())}">
+        <span class="idx">${i+1}</span>
+        <span class="pill cloud-s3">S3</span>
+        ${statusPill}
+        <span class="main"><a href="${esc(bucketUrl)}" target="_blank" rel="noopener">${esc(name)}</a></span>
+        <span class="meta">${esc(region)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  const txtLines = lines(file);
+  if (!txtLines.length) return emptyBlock();
+
+  return txtLines.map((l, i) => {
+    let provCls = 'cloud-s3', provLbl = 'S3';
+    if (/blob\.core\.windows/i.test(l))      { provCls = 'cloud-azure'; provLbl = 'Azure'; }
+    else if (/storage\.googleapis/i.test(l)) { provCls = 'cloud-gcs';   provLbl = 'GCS';   }
+    const isOpen = /open|public|listable/i.test(l);
+    const statusPill = isOpen
+      ? `<span class="pill cloud-open">OPEN</span>`
+      : `<span class="pill cloud-priv">private</span>`;
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      <span class="pill ${provCls}">${provLbl}</span>
+      ${statusPill}
+      <span class="main">${esc(l)}</span>
+    </div>`;
+  }).join('');
+}
+
+// Subdomain takeover candidates from subzy.
+// subzy lines look roughly like:
+//   [ VULNERABLE ] https://sub.example.com  [GitHub Pages]
+//   [ NOT VULNERABLE ] ...
+// subzy also prints a banner + config block ("Loaded N targets",
+// "HTTPS by default (--https)", flag descriptions, etc.) to stdout.
+// Those lines have NO real host on them, so we drop any line that
+// doesn't contain an actual domain/URL — that filters the noise.
+function renderTakeover(file) {
+  const txtLines = lines(file);
+  if (!txtLines.length) return emptyBlock();
+
+  // A "real" finding line must contain a URL or a dotted hostname.
+  const HOST_RE = /(https?:\/\/[^\s\]]+)|([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}/i;
+  // Config/flag lines to explicitly reject even if they sneak a dot in.
+  const NOISE_RE = /loaded \d+|fingerprints?|--(https|concurrency|verify_ssl|timeout|hide_fails|targets|output|vuln)|by default|concurrent requests|request timeout|checking integrity/i;
+
+  const findings = txtLines.filter(l => HOST_RE.test(l) && !NOISE_RE.test(l));
+
+  if (!findings.length) {
+    return `<div class="empty"><div class="big">✓</div>no takeover candidates — only subzy banner/config in file (no vulnerable subdomains found)</div>`;
+  }
+
+  return findings.map((l, i) => {
+    const isVuln = /vulnerable/i.test(l) && !/not\s+vulnerable/i.test(l);
+    const urlMatch = l.match(/https?:\/\/[^\s\]]+/);
+    const host = urlMatch ? urlMatch[0] : (l.match(/[a-z0-9.-]+\.[a-z]{2,}/i) || [l])[0];
+    const brackets = [...l.matchAll(/\[([^\]]*)\]/g)].map(m => m[1].trim());
+    // provider = a bracket that's not the vulnerable flag and not a bare symbol
+    const provider = brackets.find(b =>
+      !/vulnerable/i.test(b) && b.length > 1 && !/^[*\d]+$/.test(b)) || '';
+    const statusPill = isVuln
+      ? `<span class="pill cloud-open">VULNERABLE</span>`
+      : `<span class="pill cloud-priv">checked</span>`;
+    const provPill = provider
+      ? `<span class="pill tag">${esc(provider)}</span>` : '';
+    const hostHtml = urlMatch
+      ? `<a href="${esc(host)}" target="_blank" rel="noopener">${esc(host)}</a>`
+      : esc(host);
+    return `<div class="list-item" data-text="${esc(l.toLowerCase())}">
+      <span class="idx">${i+1}</span>
+      ${statusPill}
+      ${provPill}
+      <span class="main">${hostHtml}</span>
+    </div>`;
+  }).join('');
+}
+
+function emptyBlock() {
+  return `<div class="empty"><div class="big">∅</div>file is empty — nothing found in this stage</div>`;
+}
+
+/* ---------- search / filter ---------- */
+function wireSearch() {
+  document.getElementById('searchBox').addEventListener('input', e => {
+    applyFilter(e.target.value);
+  });
+}
+function applyFilter(q) {
+  const view = document.querySelector('.tabview.active .list');
+  if (!view) return;
+  const items = view.querySelectorAll('.list-item');
+  let rx = null;
+  if (q) { try { rx = new RegExp(q, 'i'); } catch(e) { rx = null; } }
+  let shown = 0;
+  items.forEach(it => {
+    const txt = it.dataset.text || '';
+    let match = true;
+    if (q) {
+      match = rx ? rx.test(txt) : txt.includes(q.toLowerCase());
+    }
+    it.style.display = match ? '' : 'none';
+    if (match) shown++;
+  });
+  updateRowCount(shown);
+}
+function updateRowCount(forced) {
+  const view = document.querySelector('.tabview.active .list');
+  if (!view) return;
+  const total = view.querySelectorAll('.list-item').length;
+  const shown = forced !== undefined ? forced : total;
+  document.getElementById('rowCount').textContent =
+    shown === total ? `${total} rows` : `${shown} / ${total} rows`;
+}
+
+/* ---------- summarize / triage report ---------- */
+function wireSummarize() {
+  const btn = document.getElementById('summarizeBtn');
+  const hasReport = !!STATE.files['triage_report.md'];
+  if (!hasReport) {
+    btn.textContent = '▸ no triage_report.md loaded';
+  }
+  btn.addEventListener('click', () => {
+    const md = STATE.files['triage_report.md'];
+    if (!md) {
+      alert('triage_report.md was not in the loaded folder.\n\n' +
+            'Run the recon-triage skill in Claude Code with "save the report", ' +
+            'then reload the folder here.');
+      return;
+    }
+    document.getElementById('triageEmpty').classList.add('hidden');
+    const body = document.getElementById('triageBody');
+    body.innerHTML = `<div class="md fade">${renderMarkdown(md)}</div>`;
+    body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+/* ---------- minimal markdown renderer ---------- */
+function renderMarkdown(src) {
+  // escape first
+  let s = esc(src);
+
+  // fenced code blocks
+  const codeBlocks = [];
+  s = s.replace(/```([\s\S]*?)```/g, (m, code) => {
+    codeBlocks.push(code.replace(/^\n/, ''));
+    return `\u0000CODE${codeBlocks.length - 1}\u0000`;
+  });
+
+  // tables (simple pipe tables)
+  s = s.replace(/(^\|.+\|\s*$\n?)+/gm, block => {
+    const rows = block.trim().split('\n').map(r =>
+      r.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+    if (rows.length < 2) return block;
+    // row[1] is the separator
+    const header = rows[0];
+    const bodyRows = rows.slice(2);
+    let html = '<table><thead><tr>' +
+      header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';
+    bodyRows.forEach(r => {
+      html += '<tr>' + r.map(c => `<td>${inlineMd(c)}</td>`).join('') + '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+  });
+
+  // headings
+  s = s.replace(/^###### (.*)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^##### (.*)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^#### (.*)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^### (.*)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+  s = s.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+
+  // hr
+  s = s.replace(/^---+$/gm, '<hr>');
+  s = s.replace(/^\*\*\*+$/gm, '<hr>');
+
+  // blockquotes
+  s = s.replace(/^&gt; (.*)$/gm, '<blockquote>$1</blockquote>');
+
+  // lists — group consecutive bullet/numbered lines
+  s = s.replace(/(?:^[ \t]*[-*+] .*$\n?)+/gm, block => {
+    const items = block.trim().split('\n').map(l =>
+      l.replace(/^[ \t]*[-*+] /, ''));
+    return '<ul>' + items.map(it => `<li>${inlineMd(it)}</li>`).join('') + '</ul>';
+  });
+  s = s.replace(/(?:^[ \t]*\d+\. .*$\n?)+/gm, block => {
+    const items = block.trim().split('\n').map(l =>
+      l.replace(/^[ \t]*\d+\. /, ''));
+    return '<ol>' + items.map(it => `<li>${inlineMd(it)}</li>`).join('') + '</ol>';
+  });
+
+  // paragraphs — split on blank lines, wrap loose text
+  s = s.split(/\n{2,}/).map(chunk => {
+    const t = chunk.trim();
+    if (!t) return '';
+    if (/^<(h1|h2|h3|ul|ol|table|hr|blockquote|pre)/.test(t)) return t;
+    if (t.startsWith('\u0000CODE')) return t;
+    return `<p>${inlineMd(t.replace(/\n/g, ' '))}</p>`;
+  }).join('\n');
+
+  // restore code blocks
+  s = s.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
+    `<pre><code>${codeBlocks[i]}</code></pre>`);
+
+  return s;
+}
+
+function inlineMd(t) {
+  return t
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+</script>
+</body>
+</html>
